@@ -1,0 +1,19 @@
+{
+  "name": "virallens",
+  "private": true,
+  "version": "0.0.0",
+  "description": "ViralLens monorepo: chat with your documents.",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=20.12.0",
+    "pnpm": ">=10"
+  },
+  "scripts": {
+    "dev": "pnpm --filter \"@virallens/shared\" build && pnpm --parallel --filter \"@virallens/web\" --filter \"@virallens/api\" dev",
+    "dev:web": "pnpm --filter \"@virallens/shared\" build && pnpm --filter \"@virallens/web\" dev",
+    "dev:api": "pnpm --filter \"@virallens/shared\" build && pnpm --filter \"@virallens/api\" dev",
+    "build": "pnpm --filter \"@virallens/shared\" build && pnpm --parallel --filter \"@virallens/web\" --filter \"@virallens/api\" build",
+    "lint": "pnpm --parallel --filter \"@virallens/shared\" --filter \"@virallens/web\" --filter \"@virallens/api\" lint",
+    "typecheck": "pnpm --parallel --filter \"@virallens/shared\" --filter \"@virallens/web\" --filter \"@virallens/api\" typecheck"
+  }
+}

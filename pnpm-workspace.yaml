@@ -1,0 +1,7 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# esbuild's postinstall selects the platform binary used by tsx.
+allowBuilds:
+  esbuild: true

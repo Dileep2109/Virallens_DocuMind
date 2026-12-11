@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f3efe6;
+  --color-ink: #1c1916;
+  --color-muted: #5e564e;
+  --color-line: #e3d8c8;
+  --color-card: #fffdf8;
+  --color-accent: #115e59;
+  --color-accent-soft: #e5f3f1;
+}
+
+@utility font-wordmark {
+  font-family: var(--font-newsreader), Georgia, "Times New Roman", serif;
+}
+
+::selection {
+  background: #cfe6e2;
+  color: #1c1916;
+}

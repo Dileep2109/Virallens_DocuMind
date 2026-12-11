@@ -1,0 +1,58 @@
+# dependencies
+node_modules/
+
+# builds and caches
+dist/
+build/
+out/
+.next/
+.turbo/
+.cache/
+*.tsbuildinfo
+
+# environment files
+.env
+.env.local
+.env.development
+.env.development.local
+.env.test
+.env.test.local
+.env.production
+.env.production.local
+
+# logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-debug.log*
+
+# test output
+coverage/
+
+# local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# secrets and certificates
+*.pem
+
+# temporary files
+tmp/
+temp/
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# editor and IDE artifacts
+.idea/
+.vscode/
+*.swp
+
+# host tooling
+.vercel
