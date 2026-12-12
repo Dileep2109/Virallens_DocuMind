@@ -1,30 +1,64 @@
 import type { Server } from "node:http";
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
+import { disconnectPrisma } from "./db/client.js";
+import { createEmbeddingProvider } from "./ingestion/embeddings.js";
+import { createPdfExtractor } from "./ingestion/extract-pdf.js";
+import { startIngestionWorker } from "./ingestion/worker.js";
+import { createS3ObjectStorage } from "./storage/s3-object-storage.js";
 
-const app = createApp();
+let app;
+try {
+  app = createApp();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "ViralLens API failed to start.");
+  process.exit(1);
+}
+
+const stopIngestion =
+  env.NODE_ENV === "test" || !env.objectStorage
+    ? () => undefined
+    : startIngestionWorker({
+        storage: createS3ObjectStorage(env.objectStorage),
+        extractor: createPdfExtractor({ minimumAlphanumeric: env.ingestion.ocrMinAlphanumeric }),
+        embeddings: createEmbeddingProvider(env.ingestion),
+        chunkSize: env.ingestion.chunkSize,
+        chunkOverlap: env.ingestion.chunkOverlap,
+        maxAttempts: env.ingestion.maxAttempts,
+        pollMs: env.ingestion.pollMs,
+      });
 const server: Server = app.listen(env.API_PORT, () => {
   console.log(`ViralLens API listening on http://localhost:${env.API_PORT}`);
 });
 
 const shutdownTimeoutMs = 10_000;
 
-function shutdown(signal: NodeJS.Signals): void {
+async function shutdown(signal: NodeJS.Signals): Promise<void> {
   console.log(`Received ${signal}, shutting down`);
+
+  const forceExit = setTimeout(() => {
+    console.error("Forced shutdown after timeout");
+    process.exit(1);
+  }, shutdownTimeoutMs);
+  forceExit.unref();
+
+  stopIngestion();
+
+  try {
+    await disconnectPrisma();
+  } catch {
+    console.error("Error while disconnecting from the database.");
+  }
 
   server.close((error) => {
     if (error) {
-      console.error("Error while closing the server", error);
+      console.error("Error while closing the server.");
       process.exit(1);
     }
 
+    clearTimeout(forceExit);
     process.exit(0);
   });
-
-  setTimeout(() => {
-    console.error("Forced shutdown after timeout");
-    process.exit(1);
-  }, shutdownTimeoutMs).unref();
 }
 
 server.on("error", (error: NodeJS.ErrnoException) => {
