@@ -5,3 +5,9 @@ packages:
 # esbuild's postinstall selects the platform binary used by tsx.
 allowBuilds:
   esbuild: true
+  prisma: true
+  "@prisma/engines": true
+  "@prisma/client": true
+  tesseract.js: true
+  "@google/genai": true
+  protobufjs: true

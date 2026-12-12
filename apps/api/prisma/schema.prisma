@@ -1,0 +1,245 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum DocumentVersionStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+  SUPERSEDED
+}
+
+enum DocumentJobType {
+  INGESTION
+  OCR
+}
+
+enum DocumentJobStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum ConversationScopeType {
+  SINGLE_DOCUMENT
+  SELECTED_DOCUMENTS
+  ALL_DOCUMENTS
+  COLLECTION
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  documents     Document[]
+  conversations Conversation[]
+  sessions      Session[]
+  collections   Collection[]
+}
+
+/// Browser session. The cookie holds a random token; tokenHash is its SHA-256 digest.
+/// idleExpiresAt moves on activity. absoluteExpiresAt is fixed at creation.
+model Session {
+  id                String   @id @default(cuid())
+  userId            String
+  tokenHash         String   @unique
+  createdAt         DateTime @default(now())
+  lastSeenAt        DateTime @default(now())
+  idleExpiresAt     DateTime
+  absoluteExpiresAt DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([idleExpiresAt])
+  @@index([absoluteExpiresAt])
+}
+
+model Document {
+  id               String   @id @default(cuid())
+  userId           String
+  title            String
+  originalFilename String
+  mimeType         String
+  fileSize         Int
+  /// Version of this document that queries should read. Nullable so the document can exist before its first version, and so the pointer can be cleared without deleting the document.
+  activeVersionId  String?  @unique
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user          User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  versions      DocumentVersion[]      @relation("DocumentVersions")
+  activeVersion DocumentVersion?       @relation("ActiveDocumentVersion", fields: [activeVersionId], references: [id], onDelete: SetNull)
+  conversations ConversationDocument[]
+  collections   CollectionDocument[]
+
+  @@index([userId, createdAt])
+}
+
+model DocumentVersion {
+  id               String                @id @default(cuid())
+  documentId       String
+  versionNumber    Int
+  fileHash         String
+  storageKey       String                @unique
+  /// Upload outcome. READY means the file is stored. Searchability is tracked by the ingestion job, not by this status. SUPERSEDED versions stay downloadable but are not active content.
+  status           DocumentVersionStatus @default(PENDING)
+  originalFilename String                @default("")
+  mimeType         String                @default("application/pdf")
+  fileSize         Int                   @default(0)
+  failureReason    String?
+  uploadedAt       DateTime?
+  processedAt      DateTime?
+  createdAt        DateTime              @default(now())
+
+  document  Document        @relation("DocumentVersions", fields: [documentId], references: [id], onDelete: Cascade)
+  activeFor Document?       @relation("ActiveDocumentVersion")
+  chunks    DocumentChunk[]
+  jobs      DocumentJob[]
+
+  @@unique([documentId, versionNumber])
+  @@index([status])
+  @@index([fileHash])
+}
+
+/// Plain-text chunk for one document version. The embedding is written with raw SQL.
+model DocumentChunk {
+  id                String   @id @default(cuid())
+  documentVersionId String
+  chunkIndex        Int
+  content           String   @db.Text
+  pageNumber        Int?
+  metadata          Json?
+  /// pgvector embedding. Do not select this column through Prisma.
+  embedding         Unsupported("vector(1536)")?
+  /// Generated full-text vector. Do not write or select this column through Prisma.
+  searchVector      Unsupported("tsvector")?
+  createdAt         DateTime @default(now())
+
+  documentVersion DocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Cascade)
+  messageSources  MessageSource[]
+
+  @@unique([documentVersionId, chunkIndex])
+}
+
+/// A private grouping. Membership does not change document ownership.
+model Collection {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents     CollectionDocument[]
+  conversations Conversation[]
+
+  @@index([userId, createdAt])
+}
+
+/// A document may belong to several collections. Deleting either side removes only the membership.
+model CollectionDocument {
+  collectionId String
+  documentId   String
+  createdAt    DateTime @default(now())
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  document   Document   @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, documentId])
+  @@index([documentId])
+}
+
+model Conversation {
+  id               String                @id @default(cuid())
+  userId           String
+  title            String
+  scopeType        ConversationScopeType
+  /// Document ids fixed at creation for document and selected-document scopes. Empty for collection and library.
+  scopeDocumentIds String[]              @default([])
+  /// Set for a collection conversation. Null after the collection is deleted so the scope is not widened.
+  collectionId     String?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collection Collection?            @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+  messages   Message[]
+  documents  ConversationDocument[]
+
+  @@index([userId, createdAt])
+  @@index([collectionId])
+}
+
+/// Documents selected for a conversation. SINGLE_DOCUMENT uses one row, SELECTED_DOCUMENTS uses many, and ALL_DOCUMENTS and COLLECTION use none.
+model ConversationDocument {
+  conversationId String
+  documentId     String
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  document     Document     @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, documentId])
+  @@index([documentId])
+}
+
+model Message {
+  id             String      @id @default(cuid())
+  conversationId String
+  role           MessageRole
+  content        String      @db.Text
+  sequence       Int
+  createdAt      DateTime    @default(now())
+
+  conversation Conversation    @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sources      MessageSource[]
+
+  @@unique([conversationId, sequence])
+  @@index([conversationId, createdAt])
+}
+
+model MessageSource {
+  id              String   @id @default(cuid())
+  messageId       String
+  documentChunkId String
+  createdAt       DateTime @default(now())
+
+  message Message       @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  chunk   DocumentChunk @relation(fields: [documentChunkId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, documentChunkId])
+  @@index([documentChunkId])
+}
+
+model DocumentJob {
+  id                String            @id @default(cuid())
+  documentVersionId String
+  jobType           DocumentJobType
+  status            DocumentJobStatus @default(PENDING)
+  attempts          Int               @default(0)
+  errorMessage      String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  documentVersion DocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([documentVersionId, jobType])
+  @@index([documentVersionId])
+  @@index([status, createdAt])
+}
