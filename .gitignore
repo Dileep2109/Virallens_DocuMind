@@ -56,3 +56,16 @@ Desktop.ini
 
 # host tooling
 .vercel
+
+# Prisma Client generated from the schema
+apps/api/src/generated/
+.neon
+
+# OCR language data downloaded into the API working directory
+apps/api/*.traineddata
+
+# Local Prisma skill caches. They are not application source.
+apps/api/.agents/
+apps/api/.claude/
+apps/api/.windsurf/
+apps/api/skills-lock.json
