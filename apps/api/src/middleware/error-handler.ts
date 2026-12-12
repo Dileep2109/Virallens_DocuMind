@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
-import { env } from "../config/env.js";
+import { HttpError } from "../http/http-error.js";
+import { diagnosticLog } from "../logging/sanitize.js";
 
 type ErrorBody = {
   error: {
@@ -7,41 +8,21 @@ type ErrorBody = {
   };
 };
 
-function readStatusCode(error: unknown): number {
-  if (typeof error !== "object" || error === null) {
-    return 500;
+export function errorHandler(error: unknown, req: Request, res: Response, _next: NextFunction): void {
+  const statusCode = error instanceof HttpError ? error.statusCode : 500;
+  const message = error instanceof HttpError ? error.message : "Internal server error.";
+
+  if (error instanceof HttpError && error.retryAfterSeconds !== undefined) {
+    res.setHeader("Retry-After", String(error.retryAfterSeconds));
   }
-
-  const candidate =
-    "statusCode" in error && typeof error.statusCode === "number"
-      ? error.statusCode
-      : "status" in error && typeof error.status === "number"
-        ? error.status
-        : 500;
-
-  if (!Number.isInteger(candidate) || candidate < 400 || candidate > 599) {
-    return 500;
-  }
-
-  return candidate;
-}
-
-export function errorHandler(
-  error: unknown,
-  _req: Request,
-  res: Response,
-  _next: NextFunction,
-): void {
-  const statusCode = readStatusCode(error);
-  const message = error instanceof Error ? error.message : "Internal server error";
 
   if (statusCode >= 500) {
-    console.error(error);
+    console.error(diagnosticLog(error, req));
   }
 
   const body: ErrorBody = {
     error: {
-      message: statusCode >= 500 && env.NODE_ENV === "production" ? "Internal server error" : message,
+      message,
     },
   };
 
