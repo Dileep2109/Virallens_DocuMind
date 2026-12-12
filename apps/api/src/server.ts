@@ -27,8 +27,15 @@ const stopIngestion =
         maxAttempts: env.ingestion.maxAttempts,
         pollMs: env.ingestion.pollMs,
       });
-const server: Server = app.listen(env.API_PORT, () => {
-  console.log(`ViralLens API listening on http://localhost:${env.API_PORT}`);
+const portValue = process.env.PORT ?? String(env.API_PORT);
+const port = Number(portValue);
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  console.error("PORT must be an integer between 1 and 65535.");
+  process.exit(1);
+}
+
+const server: Server = app.listen(port, () => {
+  console.log(`ViralLens API listening on port ${port}`);
 });
 
 const shutdownTimeoutMs = 10_000;

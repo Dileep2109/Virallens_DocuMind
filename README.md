@@ -352,13 +352,14 @@ pnpm build
 
 ## Deployment
 
-The app is not described as deployed. A deployment needs:
+This repository does not record a live frontend or API URL. A `*.vercel.app` site and a `*.onrender.com` API are different sites. The session cookie is host-only, `Secure`, and `SameSite=Lax`, so a page on one of those domains will not send it to the other.
 
-- Node.js 20.12 or newer and `pnpm install --frozen-lockfile` followed by `pnpm build`
-- `pnpm db:migrate:deploy` against the target Neon branch, not a branch you do not intend to change
-- `DATABASE_URL`, `DIRECT_URL`, `WEB_ORIGIN`, object-storage variables, `EMBEDDING_PROVIDER`, `CHAT_PROVIDER`, and the matching API keys
-- One web process (`@virallens/web start`) and one API process (`@virallens/api start`)
-- The same site for the web origin and the API origin so the session cookie is sent
-- A decision to run `pnpm --filter "@virallens/api" reembed` if stored vectors were created by a different embedding provider or model
+The layout that keeps Vercel for the web app and one Render instance for the API is:
 
-Do not point those commands at a production database unless that is the intended target.
+- Render sets `PORT`. The API listens on `PORT` when it is present, and otherwise on `API_PORT`. Set `TRUST_PROXY=1` for Render's one load-balancer hop. Do not run a second API instance. The ingestion worker and rate limits stay in that process.
+- The web app is built with `NEXT_PUBLIC_API_BASE_URL=same-origin` and `API_PROXY_TARGET` set to the API origin, with no trailing slash. The browser calls `/api` on the frontend origin. Next.js forwards those calls to Render. `WEB_ORIGIN` must be the exact frontend origin.
+- The Neon branch for this deployment is `production`. Its private object-storage bucket is `documents`. Do not point the API at the development branch.
+
+Vercel applies its own limit to proxied request bodies. A PDF above that limit cannot be uploaded through the frontend even though the API accepts up to 25 MiB when it is reached directly.
+
+Also required: Node.js 20.12 or newer, `pnpm install --frozen-lockfile`, `pnpm build`, and `pnpm db:migrate:deploy` against the branch you intend to change. Run `pnpm --filter "@virallens/api" reembed` only when stored vectors were created by a different embedding provider or model.

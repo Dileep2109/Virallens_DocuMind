@@ -178,7 +178,10 @@ export async function retryIngestion(documentId: string): Promise<DocumentDetail
 }
 
 export async function downloadDocumentFile(documentId: string, versionId?: string): Promise<Blob> {
-  const url = new URL(`${clientEnv.apiBaseUrl}/api/documents/${documentId}/download`);
+  const path = `/api/documents/${documentId}/download`;
+  const url = clientEnv.apiBaseUrl
+    ? new URL(`${clientEnv.apiBaseUrl}${path}`)
+    : new URL(path, window.location.origin);
   if (versionId) {
     url.searchParams.set("versionId", versionId);
   }

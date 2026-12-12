@@ -9,9 +9,22 @@ if (existsSync(rootEnvPath)) {
   process.loadEnvFile(rootEnvPath);
 }
 
+const apiProxyTarget = process.env.API_PROXY_TARGET?.trim().replace(/\/+$/, "");
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   transpilePackages: ["@virallens/shared"],
+  async rewrites() {
+    if (!apiProxyTarget) {
+      return [];
+    }
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${apiProxyTarget}/api/:path*`,
+      },
+    ];
+  },
 };
 
 export default nextConfig;
